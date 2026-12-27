@@ -388,6 +388,9 @@ private:
     void dibujaPanel(Lienzo& l);
     int m_cc = -1; // central de controle: ícone escolhido; -1 fechada
     void centro(int i);
+    bool m_ccJogo = false; // aberta por cima de um jogo suspenso
+    void fecharCentro();
+    bool m_voltando = false; // o HOME veio do desbloqueio, não do botão
     void dibujaCentro(Lienzo& l);
     void dibujaMenu(Lienzo& l);
     void dibujaBoton(Lienzo& l, Panel& p, int i, R r, float a);
