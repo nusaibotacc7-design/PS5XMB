@@ -187,6 +187,7 @@ public:
     bool ocupada() const { return m_lanza > 0; }
     void refrescar() { colocar(); }            // cambió algo de lo que se muestra
     const Elem* actual() const;
+    bool enInicio() const { return !verticales && !m_todo && !m_det; } // la fila estilo PS5
     const std::vector<Elem>& pagina(int i) const { return m_pag[i]; }
     bool fotoInicio = false;                   // el fondo es la foto del usuario, no la imagen de cada juego
     int ocultos = 0;                           // cuántos homebrew están ocultos
@@ -377,6 +378,13 @@ private:
     float capsulaUsuario(Lienzo& l, float a, float sube, float pista, bool cristal = true); // devuelve su ancho
     void capsulaEstado(Lienzo& l, float a, float sube, float pista, bool cristal = true, float bat = 1);
     void dibujaAbajo(Lienzo& l);
+    // Inicio estilo PS5: barra de arriba (se entra con Arriba), fila de iconos y el juego elegido
+    enum Arriba { ArJuegos, ArMedios, ArSistema, ArBiblioteca, ArAjustes, ArRapido, ArUsuario, kArriba };
+    int m_arr = -1; // lo elegido en la barra de arriba; -1: se está en la fila
+    void arribaBoton(Boton b);
+    void activaArriba(int i);
+    void dibujaArribaPs5(Lienzo& l);
+    void dibujaInfoPs5(Lienzo& l);
     void dibujaPanel(Lienzo& l);
     void dibujaMenu(Lienzo& l);
     void dibujaBoton(Lienzo& l, Panel& p, int i, R r, float a);

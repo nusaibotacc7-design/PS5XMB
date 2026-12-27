@@ -12,6 +12,7 @@
 namespace noua {
 namespace {
 constexpr float W = 1280.f, H = 720.f;
+constexpr float kPsX = 172, kPsY = 102, kPsIcono = 96, kPsGrande = 154, kPsPaso = 104, kPsSig = 333; // la fila PS5
 constexpr float kInfoVertical = 132; // en la vista vertical: nombre, tiempo y botón bajo la carátula
 const C kBlanco{1, 1, 1, 1}, kTinta{.063f, .082f, .122f, 1};
 float lim(float v, float a = 0.f, float b = 1.f) { return std::max(a, std::min(b, v)); }
@@ -473,19 +474,16 @@ void Ui::colocar() {
             t.x.t = X(i, i0) + (X(i, i1) - X(i, i0)) * fr + orilla;
             t.w.t = kW0 + (kW1 - kW0) * o;
             t.o.t = o; // (el alto y la altura, abajo: dependen de la orilla)
-        } else {
-            t.w.t = f ? 664 : 190;
-            t.h.t = f ? 312 : 190;
-            t.x.t = f ? 150.f : i < s ? 150.f - (s - i) * 212 : 150.f + 664 + 22 + (i - s - 1) * 212;
-            t.y.t = f ? 186 : 247;
-            t.o.t = f ? 1 : 0;
-            if (m_g == Gesto::Fila) { // entre una tarjeta y otra: la del frente se encoge mientras crece la que sigue
-                const float p = std::clamp(m_pos, 0.f, static_cast<float>(n_ - 1)), o = std::max(0.f, 1 - std::fabs(i - p));
-                const int i0 = static_cast<int>(p);
-                const float x0 = 150 - (p - i0) * 212 + (p - m_pos) * 90; // en las orillas cede un poco
-                t.x.t = i <= i0 ? x0 - (i0 - i) * 212 : x0 + 190 + 474 * (1 - (p - i0)) + 22 + (i - i0 - 1) * 212 + (i > i0 + 1 ? 474 * (p - i0) : 0);
-                t.w.t = 190 + 474 * o; t.h.t = 190 + 122 * o; t.y.t = 247 - 61 * o; t.o.t = o;
-            }
+        } else { // PS5: iconos cuadrados arriba; el elegido, más grande y siempre en el mismo lugar
+            auto X = [](int k, int e) { return k < e ? kPsX - (e - k) * kPsPaso : k == e ? kPsX : kPsSig + (k - e - 1) * kPsPaso; };
+            float p = static_cast<float>(s), orilla = 0;
+            if (m_g == Gesto::Fila) { p = std::clamp(m_pos, 0.f, static_cast<float>(std::max(0, n_ - 1))); orilla = (p - m_pos) * 45; }
+            const int i0 = static_cast<int>(p), i1 = std::min(i0 + 1, std::max(0, n_ - 1));
+            const float fr = p - i0, o = std::max(0.f, 1 - std::fabs(i - p));
+            t.x.t = X(i, i0) + (X(i, i1) - X(i, i0)) * fr + orilla;
+            t.w.t = t.h.t = kPsIcono + (kPsGrande - kPsIcono) * o;
+            t.y.t = kPsY;
+            t.o.t = o;
         }
         t.a.t = m_todo && !m_cambio && t.salto == Salto::No ? 1 - lim(1.7f * std::max(fila - arriba - 2, arriba - fila)) : 1; // las que salen se desvanecen
         if (!m_cambio && t.salto == Salto::Pega) t.salto = Salto::No;
@@ -494,6 +492,7 @@ void Ui::colocar() {
         t.wh.t = ab ? 1 : 0;
         t.m.t = ab ? 12 : m_todo ? 7 : 7 + 5 * t.o.t;
         t.cw.t = t.ch.t = t.h.t - 2 * t.m.t;
+        if (!verticales && !m_todo) { t.m.t = 0; t.cw.t = t.ch.t = t.w.t; }
         if (verticales && !m_todo) { // la carátula es de 2:3; las carátulas quedan centradas a la misma altura
             t.m.t = ab ? 12 : 6 + 2 * t.o.t;
             t.cw.t = t.w.t - 2 * t.m.t;
@@ -813,6 +812,11 @@ void Ui::boton(Boton b) {
     if (b == Boton::Rr) { con.refrescaRapido(); con.rapidoAbierto(); return abrirPanel("Panel rápido", con.panelRapido(), false); }
     if (b == Boton::L) return abrirPanel("Usuarios", con.panelUsuarios(), true);
     if (m_det) return opciones(b);
+    if (enInicio()) {
+        if (m_arr >= 0 && (b == Boton::Izq || b == Boton::Der || b == Boton::Arr || b == Boton::Aba || b == Boton::A || b == Boton::B)) return arribaBoton(b);
+        if (b == Boton::Arr) { m_arr = m_p; con.sonido("navigation"); return; }
+    }
+    m_arr = -1;
     const Elem* e = actual();
     switch (b) {
         case Boton::Izq: mover(-1); break;
@@ -852,6 +856,28 @@ void Ui::boton(Boton b) {
             break;
         default: break;
     }
+}
+
+void Ui::activaArriba(int i) {
+    if (i <= ArSistema) {
+        if (i != m_p) pagina_(i - m_p);
+        return;
+    }
+    if (i == ArBiblioteca) { m_arr = -1; return verTodo(); }
+    if (i == ArAjustes) { con.sonido("activation"); return con.abrirAjustes(); }
+    boton(i == ArRapido ? Boton::Rr : Boton::L);
+}
+void Ui::arribaBoton(Boton b) {
+    if (b == Boton::Aba || b == Boton::B) m_arr = -1;
+    else if (b == Boton::A) return activaArriba(m_arr);
+    else if (b == Boton::Izq || b == Boton::Der) {
+        const int d = b == Boton::Der ? 1 : -1;
+        int q = m_arr + d;
+        if (q == ArMedios && sinHomebrew) q += d;
+        if (q < 0 || q >= kArriba) return;
+        m_arr = q;
+    } else return;
+    con.sonido("navigation");
 }
 
 void Ui::opciones(Boton b) {
@@ -1057,12 +1083,13 @@ void Ui::dibujaBloqueo(Lienzo& l) {
     l.capturar(); // las cápsulas van sobre esto
     m_ca = nullptr;
     // Son las cápsulas del inicio: aquí no llevan su botón y al desbloquear se estiran para hacerle lugar
-    if (!panelVisible() || !m_panel.izq) capsulaUsuario(l, 1, 0, m_cap.v);
-    if (!panelVisible() || m_panel.izq) capsulaEstado(l, 1, 0, m_cap.v);
+    const float ca = enInicio() ? lim(1 - controles()) : 1;
+    if (ca > .01f && (!panelVisible() || !m_panel.izq)) capsulaUsuario(l, ca, 0, m_cap.v);
+    if (ca > .01f && (!panelVisible() || m_panel.izq)) capsulaEstado(l, ca, 0, m_cap.v);
     // La hora, la fecha y el botón van en una tarjeta que al desbloquear se vuelve la burbuja de Ajustes
     const float k = m_tar.v;
     const R g = tarjetaBloqueo();
-    burbuja(l, g, lim(k), 1);
+    burbuja(l, g, lim(k), ca);
     const float q = 1 - curva(k, 0, .13f); // la hora espera a la tarjeta, y al desbloquear se va primero
     if (q < .01f) return;
     const C c = letra(q);
@@ -1183,14 +1210,14 @@ void Ui::dedoMueve(float x, float y, float dt) {
             if (!lado && m_g0x >= fp.x && m_g0x < fp.x + fp.w) { m_g = Gesto::Lista; m_gBase = m_panel.desp + dy; m_panel.libre = true; }
             else if (lado && (dx < 0) == m_panel.izq && !m_panel.grande) m_g = Gesto::Panel;
         } else if (m_det) { if (dy > 0 && !lado) { m_g = Gesto::Nada; return opciones(Boton::B); } }
-        else if (m_g0y >= 630) { if (lado && m_g0x >= 100 && m_g0x < 112 + m_dockAncho) { m_g = Gesto::Dock; m_dockDed = x; } }
+        else if (m_g0y >= 630 && !enInicio()) { if (lado && m_g0x >= 100 && m_g0x < 112 + m_dockAncho) { m_g = Gesto::Dock; m_dockDed = x; } }
         else if (n > 0 && lado && !m_todo) m_g = Gesto::Fila;
         else if (n > 0 && !lado && m_todo) m_g = Gesto::Todo;
         else if (n > 0 && !lado && dy < 0) { m_g = Gesto::Muerto; verTodo(); return; } // hacia arriba: ver todo
         if (m_g == Gesto::Fila || m_g == Gesto::Todo) {
             for (auto& t : m_t) t.salto = Salto::No;
             m_suave = 0;
-            m_gBase = m_g == Gesto::Fila ? sel() + dx / 240 : m_arriba + dy / 172; // sin el brinco de los primeros píxeles
+            m_gBase = m_g == Gesto::Fila ? sel() + dx / (verticales ? 240.f : kPsPaso) : m_arriba + dy / 172; // sin el brinco de los primeros píxeles
         }
     }
     switch (m_g) {
@@ -1201,7 +1228,7 @@ void Ui::dedoMueve(float x, float y, float dt) {
             m_dockDed = x; // al soltarla se queda en la más cercana
             break;
         case Gesto::Fila: {
-            m_pos = m_gBase - dx / 240;
+            m_pos = m_gBase - dx / (verticales ? 240.f : kPsPaso);
             const int q = std::clamp(static_cast<int>(std::lround(m_pos)), 0, static_cast<int>(n) - 1);
             if (q != sel()) { sel() = q; con.sonido("navigation"); }
             colocar();
@@ -1257,7 +1284,7 @@ void Ui::dedoSube() {
             break;
         case Gesto::Fila: { // con impulso, unas cuantas más
             const int n = static_cast<int>(lista().size());
-            const int q = std::clamp(static_cast<int>(std::lround(m_pos - std::clamp(m_gvx * .22f / 240, -5.f, 5.f))), 0, std::max(0, n - 1));
+            const int q = std::clamp(static_cast<int>(std::lround(m_pos - std::clamp(m_gvx * .22f / (verticales ? 240.f : kPsPaso), -5.f, 5.f))), 0, std::max(0, n - 1));
             if (q != sel()) { sel() = q; con.sonido("navigation"); }
             colocar();
             break;
@@ -1402,7 +1429,8 @@ void Ui::paso(float dt) {
         Muelle* todos[] = {&t.x, &t.y, &t.w, &t.h, &t.o, &t.m, &t.cw, &t.ch, &t.wh};
         auto pegada = [&] {
             t.x.s = 0;
-            t.x.v = i < s ? ft.x.v - (s - i) * 212 : ft.x.v + ft.w.v + 22 + (i - s - 1) * 212;
+            if (enInicio()) t.x.v = i < s ? ft.x.v - (s - i) * kPsPaso : ft.x.v + ft.w.v + (kPsSig - kPsX - kPsGrande) + (i - s - 1) * kPsPaso;
+            else t.x.v = i < s ? ft.x.v - (s - i) * 212 : ft.x.v + ft.w.v + 22 + (i - s - 1) * 212;
         };
         auto fijar = [&] { for (Muelle* q : todos) q->fija(q->t); };
         auto fuera = [&] { return t.x.v > W + 20 || t.x.v + t.w.v < -20; };
@@ -1452,6 +1480,24 @@ void Ui::dibujaTarjeta(Lienzo& l, int i, float abre) {
     r = mez(r, {0, 0, W, H}, abre);
     t.cara = mez(t.cara, r, abre);
     if (r.x > W + 40 || r.x + r.w < -40 || r.y > H + 40 || r.y + r.h < -40 || t.a.v < .01f) return;
+    if (enInicio() && abre <= 0) { // PS5: solo el icono; el elegido, con su marco blanco
+        const float a = lim(t.a.v) * (e.oculto && m_p == 1 ? .4f : 1), o = lim(t.o.v), rad = 9 + 8 * o;
+        if (const Tex c = con.cuadrada(e)) l.imagen(c, r, rad, a);
+        else l.caja(r, {.16f, .19f, .27f, .92f * a}, rad);
+        if (e.tipo == Tipo::Sistema) {
+            const char* ic = e.accion == "album" ? "photo" : e.accion == "ajustes" ? "gear" : e.accion == "usuarios" ? "friends"
+                           : e.accion == "controles" ? "pad" : "news";
+            l.icono(ic, r.x + r.w / 2, r.y + r.h / 2, r.w * .4f, {1, 1, 1, a});
+        }
+        if (f && m_arr < 0) l.contorno({r.x - 3, r.y - 3, r.w + 6, r.h + 6}, {1, 1, 1, .95f * a * controles()}, rad + 3, 2.5f);
+        if (esAbierto(e)) l.caja({r.x + r.w / 2 - 4, r.y + r.h + 7, 8, 8}, {1, 1, 1, a}, 4);
+        zona(r, [this, i, f] {
+            m_arr = -1;
+            if (f) boton(Boton::A);
+            else { sel() = i; con.sonido("navigation"); colocar(); }
+        });
+        return;
+    }
     const float o = lim(t.o.v), D = f ? lim(m_dv.v) : 0, wh = lim(t.wh.v), a = lim(t.a.v);
     const float pl = 1 - abre; // las esquinas se enderezan al llenar la pantalla
     const bool suyo = m_cual == kAdaptativo && t.tonoDe == static_cast<std::uint64_t>(e.id);
@@ -1690,6 +1736,7 @@ void Ui::capsulaEstado(Lienzo& l, float a, float sube, float pista, bool cristal
     if (pista > .9f && cristal && !m_bloq) zona({x, 32, cw, 48}, [this] { boton(Boton::Rr); });
 }
 void Ui::dibujaArriba(Lienzo& l) {
+    if (enInicio()) return dibujaArribaPs5(l);
     const Estado e = con.estado();
     const bool hay = panelVisible(), bl = m_bloqE.v > .005f; // mientras un panel está abierto, su cápsula es él; al desbloquear, las pone el bloqueo
     const float w = capsulaUsuario(l, bl || (hay && m_panel.izq) ? 0 : 1, 0, m_cap.v);
@@ -1703,6 +1750,104 @@ void Ui::dibujaArriba(Lienzo& l) {
             l.texto(n, (W - l.ancho(n, F24)) / 2, 56, F24, {1, 1, 1, lim(m_nombre.v)});
         }
     capsulaEstado(l, bl ? 0 : hay && !m_panel.izq && !m_panel.grande ? 0 : 1, 0, m_cap.v); // con Ajustes, en su lugar: Ajustes sale de la burbuja
+}
+
+void Ui::dibujaArribaPs5(Lienzo& l) {
+    const Estado e = con.estado();
+    const C gris{1, 1, 1, .5f}, osc{.043f, .059f, .086f, 1};
+    static const char* const nombres[3] = {"Juegos", "Multimedia", "Sistema"};
+    float x = 100;
+    for (int i = 0; i < 3; ++i) {
+        if (i == ArMedios && sinHomebrew) continue;
+        const float w = l.ancho(nombres[i], F30);
+        if (m_arr == i) l.caja({x - 18, 30, w + 36, 48}, {1, 1, 1, .18f}, 24);
+        l.texto(nombres[i], x, 54, F30, i == m_p || m_arr == i ? kBlanco : gris);
+        zona({x - 18, 30, w + 36, 48}, [this, i] { m_arr = -1; activaArriba(i); });
+        x += w + 64;
+    }
+    auto boton_ = [&](int k, float cx) {
+        const bool f = m_arr == k;
+        if (f) l.caja({cx - 24, 30, 48, 48}, kBlanco, 24);
+        zona({cx - 24, 30, 48, 48}, [this, k] { m_arr = -1; activaArriba(k); });
+        return f ? osc : kBlanco;
+    };
+    // biblioteca (cuatro cuadros), ajustes, encendido (panel rápido) y usuario
+    constexpr float kBib = 770, kAj = 842, kEnc = 914, kUsu = 986;
+    const C b = boton_(ArBiblioteca, kBib);
+    for (int k = 0; k < 4; ++k) l.caja({kBib - 12 + (k % 2) * 13.f, 42 + (k / 2) * 13.f, 11, 11}, b, 2.5f);
+    l.icono("gear", kAj, 54, 34, boton_(ArAjustes, kAj));
+    m_rG = {kAj - 24, 30, 48, 48};
+    l.icono("apagar", kEnc, 54, 34, boton_(ArRapido, kEnc));
+    m_rE = {kEnc - 24, 30, 48, 48};
+    if (e.nueva || e.descarga >= 0) l.caja({kEnc + 12, 34, 11, 11}, {.2f, .55f, 1, 1}, 5.5f); // hay actualización
+    boton_(ArUsuario, kUsu);
+    m_rU = {kUsu - 24, 30, 48, 48};
+    const std::string yo = con.usuario();
+    if (const Tex t = con.foto()) l.imagen(t, {kUsu - 19, 35, 38, 38}, 19, 1);
+    else {
+        l.caja({kUsu - 19, 35, 38, 38}, {.28f, .33f, .52f, 1}, 19);
+        const std::string ini = yo.empty() ? "?" : yo.substr(0, largo(static_cast<unsigned char>(yo[0])));
+        l.texto(ini, kUsu - l.ancho(ini, F20) / 2, 54, F20, kBlanco);
+    }
+    wifi(l, 1038, 54, 36, kBlanco, e);
+    bateria(l, 1070, 54, e, kBlanco);
+    l.texto(e.hora, W - 48 - l.ancho(e.hora, F24), 54, F24, kBlanco);
+    m_respira = false;
+}
+void Ui::dibujaInfoPs5(Lienzo& l) {
+    const Elem* e = actual();
+    if (!e) return;
+    const float a = lim(1 - abrir() * 3) * controles() * lim(1 - m_dv.v * 3);
+    if (a < .01f) return;
+    const C b{1, 1, 1, a}, osc{.043f, .059f, .086f, a};
+    if (!m_t.empty()) { // al final de la fila, la biblioteca
+        const R r{m_t.back().x.v + m_t.back().w.v + 8, kPsY, kPsIcono, kPsIcono};
+        if (r.x < W) {
+            l.caja(r, {.07f, .08f, .11f, .82f * a}, 9);
+            for (int k = 0; k < 4; ++k) l.caja({r.x + 27 + (k % 2) * 23.f, r.y + 27 + (k / 2) * 23.f, 19, 19}, b, 4);
+            zona(r, [this] { m_arr = -1; verTodo(); });
+        }
+    }
+    // junto a su icono: el nombre y el sello
+    const float nx = kPsSig + 12;
+    const std::string corto = recorta(l, e->nombre, F24, 520);
+    l.texto(corto, nx, kPsY + 136, F24, b);
+    if (e->tipo == Tipo::Juego) {
+        const float sx = nx + l.ancho(corto, F24) + 14;
+        l.caja({sx, kPsY + 126, 46, 21}, b, 4);
+        l.texto("NSW", sx + (46 - l.ancho("NSW", F14)) / 2, kPsY + 137, F14, osc);
+    }
+    // abajo: el título grande, Jugar y "..."
+    const bool abierto = esAbierto(*e);
+    const std::string bt = abierto ? "Continuar" : e->tipo == Tipo::Juego ? "Jugar" : "Abrir";
+    l.texto(recorta(l, e->nombre, F33, 900), kPsX, 468, F33, b);
+    const R jugar_{kPsX, 532, 290, 76};
+    m_rJugar = jugar_;
+    if (m_arr < 0) l.caja(jugar_, {1, 1, 1, .97f * a}, 38);
+    else l.caja(jugar_, {1, 1, 1, .2f * a}, 38);
+    l.texto(bt, jugar_.x + (jugar_.w - l.ancho(bt, F21)) / 2, 570, F21, m_arr < 0 ? osc : b);
+    zona(jugar_, [this] { m_arr = -1; boton(Boton::A); });
+    if (e->tipo != Tipo::Sistema) {
+        const R mas{478, 532, 76, 76};
+        l.caja(mas, {.12f, .13f, .17f, .72f * a}, 38);
+        for (int k = -1; k <= 1; ++k) l.caja({516 + k * 11.f - 3, 567, 6, 6}, b, 3);
+        zona(mas, [this] { m_arr = -1; boton(Boton::Mas); });
+    }
+    if (abierto) {
+        tecla(l, "X", 590, 570, 30, b, osc);
+        l.texto("Cerrar", 614, 570, F20m, b);
+        zona({570, 545, 140, 50}, [this] { boton(Boton::X); });
+    }
+    // las tarjetas que asoman abajo
+    const Ficha fi = con.ficha(*e);
+    const struct { float x, w; const char* t; std::string v; } c[3] = {
+        {kPsX, 420, "Tu actividad", horas(*e, true)}, {610, 420, "Acerca de", e->nombre}, {1048, 420, "Detalles", fi.version.empty() ? fi.lugar : "Versión " + fi.version}};
+    for (const auto& k : c) {
+        const R r{k.x, 652, k.w, 110};
+        l.caja(r, {.055f, .065f, .095f, .74f * a}, 16);
+        l.texto(k.t, r.x + 20, 679, F18, b);
+        l.texto(recorta(l, k.v, F16, 380), r.x + 20, 708, F16, {1, 1, 1, .75f * a});
+    }
 }
 
 static const char* const kPestanas[3] = {"Juegos", "Homebrew", "Sistema"};
@@ -1733,6 +1878,7 @@ void Ui::dock(Lienzo& l, R r, float a) { // lo que lleva dentro la barra, que si
 void Ui::dibujaAbajo(Lienzo& l) {
     const C osc{.043f, .059f, .086f, 1}, chip{1, 1, 1, .9f};
     mideDock(l);
+    if (enInicio() && !(m_panel.grande && m_panel.abierto)) return; // PS5: sin barra abajo
     const float a = lim(1 - m_dv.v * 1.6f) * (m_panel.grande && panelVisible() ? 1 - lim(m_panel.g.v) : 1); // Ajustes en grande: abajo solo B y A
     if (a > .01f) {
         const R r{106, 638, m_dockAncho, 56}; // (bloqueada, queda atrás del cristal del bloqueo)
@@ -2206,6 +2352,8 @@ void Ui::dibujar(Lienzo& l) {
         dibujaArriba(l);
         dibujaAbajo(l);
     }
+    if (enInicio() && cual < 0) dibujaInfoPs5(l);
+    else if (enInicio()) { Tenue t(l, lim(1 - abrir() * 3)); dibujaInfoPs5(t); }
     entibiar(l);
     const bool atras = !m_bloq && panelVisible(); // recién desbloqueada con un panel ya abierto: lo que queda del bloqueo va detrás
     if (atras) dibujaBloqueo(l);
