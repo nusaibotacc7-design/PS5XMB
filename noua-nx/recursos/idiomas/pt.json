@@ -1,6 +1,10 @@
 {
  "idioma": "pt",
  "textos": {
+  "Detalles": "Detalhes",
+  "Acerca de": "Sobre",
+  "Tu actividad": "Sua atividade",
+  "Multimedia": "Mídia",
   "Transparente": "Transparente",
   "Oscuro": "Escuro",
   "Claro/Oscuro": "Claro/Escuro",
@@ -339,6 +343,7 @@
   "Para ver los cambios completos y detallados, visita el repositorio en GitHub:": "Para ver as mudanças completas e detalhadas, visite o repositório no GitHub:"
  },
  "plantillas": {
+  "Versión {}": "Versão {}",
   "{n} h jugadas": "{n} h jogadas",
   "{n} min jugados": "{n} min jogados",
   "{n} de {n}": "{n} de {n}",
