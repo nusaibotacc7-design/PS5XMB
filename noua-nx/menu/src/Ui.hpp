@@ -386,6 +386,9 @@ private:
     void dibujaArribaPs5(Lienzo& l);
     void dibujaInfoPs5(Lienzo& l);
     void dibujaPanel(Lienzo& l);
+    int m_cc = -1; // central de controle: ícone escolhido; -1 fechada
+    void centro(int i);
+    void dibujaCentro(Lienzo& l);
     void dibujaMenu(Lienzo& l);
     void dibujaBoton(Lienzo& l, Panel& p, int i, R r, float a);
     void dibujaFila(Lienzo& l, Panel& p, int i, R r, float a);
